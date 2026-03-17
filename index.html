@@ -1,0 +1,530 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Outdoor Sports Hub</title>
+    <style>
+        :root {
+            --grass-light: #4CAF50;
+            --grass-dark: #388E3C;
+            --text-color: #ffffff;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            user-select: none;
+        }
+
+        body {
+            background-color: var(--grass-dark);
+            background-image: repeating-linear-gradient(
+                0deg,
+                transparent,
+                transparent 40px,
+                rgba(0,0,0,0.05) 40px,
+                rgba(0,0,0,0.05) 80px
+            );
+            color: var(--text-color);
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            overflow: hidden;
+            flex-direction: column;
+        }
+
+        #ui-layer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none; /* Let clicks pass through to canvas when needed */
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 10;
+        }
+
+        .menu-container {
+            background: rgba(0, 0, 0, 0.7);
+            padding: 2rem 4rem;
+            border-radius: 15px;
+            text-align: center;
+            pointer-events: auto;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+        }
+
+        h1 {
+            font-size: 2.5rem;
+            margin-bottom: 1rem;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.5);
+        }
+
+        .global-score {
+            font-size: 1.2rem;
+            margin-bottom: 2rem;
+            color: #FFD700;
+        }
+
+        button {
+            display: block;
+            width: 100%;
+            padding: 12px 24px;
+            margin: 10px 0;
+            font-size: 1.2rem;
+            font-weight: bold;
+            color: white;
+            background: #2E7D32;
+            border: 2px solid #81C784;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+
+        button:hover {
+            background: #43A047;
+            transform: scale(1.05);
+        }
+
+        button:active {
+            transform: scale(0.95);
+        }
+
+        #back-btn {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            width: auto;
+            padding: 8px 16px;
+            font-size: 1rem;
+            background: #D32F2F;
+            border-color: #EF5350;
+            pointer-events: auto;
+            display: none;
+        }
+
+        #back-btn:hover { background: #E53935; }
+
+        canvas {
+            background: var(--grass-light);
+            box-shadow: 0 0 20px rgba(0,0,0,0.8);
+            border: 4px solid white;
+            max-width: 100%;
+            max-height: 100vh;
+            object-fit: contain;
+        }
+
+        .hidden { display: none !important; }
+    </style>
+</head>
+<body>
+
+    <div id="ui-layer">
+        <div id="main-menu" class="menu-container">
+            <h1>Outdoor Sports Hub</h1>
+            <div class="global-score">Global Score: <span id="score-display">0</span></div>
+            <button onclick="startGame('FOOTBALL')">⚽ Football</button>
+            <button onclick="startGame('CRICKET')">🏏 Cricket</button>
+            <button onclick="startGame('BADMINTON')">🏸 Badminton</button>
+        </div>
+        <button id="back-btn" onclick="goToMenu()">🔙 Back to Menu</button>
+    </div>
+
+    <canvas id="gameCanvas" width="800" height="600"></canvas>
+
+    <script>
+        // --- Core Setup ---
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const mainMenu = document.getElementById('main-menu');
+        const backBtn = document.getElementById('back-btn');
+        const scoreDisplay = document.getElementById('score-display');
+
+        let globalScore = 0;
+        let gameState = 'MENU'; // MENU, FOOTBALL, CRICKET, BADMINTON
+        let animationId;
+        
+        // Input tracking
+        const mouse = { x: 0, y: 0, clicked: false };
+
+        // --- Event Listeners ---
+        function updateMousePos(e) {
+            const rect = canvas.getBoundingClientRect();
+            // Calculate scale to map CSS size to internal Canvas size (800x600)
+            const scaleX = canvas.width / rect.width;
+            const scaleY = canvas.height / rect.height;
+            
+            // For touch events or mouse events
+            const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+            const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+
+            mouse.x = (clientX - rect.left) * scaleX;
+            mouse.y = (clientY - rect.top) * scaleY;
+        }
+
+        window.addEventListener('pointermove', updateMousePos);
+        window.addEventListener('touchmove', updateMousePos, { passive: false });
+
+        window.addEventListener('pointerdown', (e) => {
+            updateMousePos(e);
+            mouse.clicked = true;
+            handleGameInput();
+        });
+
+        window.addEventListener('keydown', (e) => {
+            if (e.code === 'Space') {
+                e.preventDefault();
+                mouse.clicked = true;
+                handleGameInput();
+            }
+        });
+
+        // --- Navigation ---
+        function startGame(game) {
+            gameState = game;
+            mainMenu.classList.add('hidden');
+            backBtn.style.display = 'block';
+            
+            if (game === 'FOOTBALL') initFootball();
+            if (game === 'CRICKET') initCricket();
+            if (game === 'BADMINTON') initBadminton();
+        }
+
+        function goToMenu() {
+            gameState = 'MENU';
+            mainMenu.classList.remove('hidden');
+            backBtn.style.display = 'none';
+            scoreDisplay.innerText = globalScore;
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+        }
+
+        function handleGameInput() {
+            if (gameState === 'FOOTBALL' && !fb.isShot && fb.status === 'playing') {
+                fb.isShot = true;
+                fb.ball.vy = -12;
+            }
+            if (gameState === 'CRICKET' && cr.status === 'playing' && !cr.isSwinging) {
+                cr.isSwinging = true;
+                cr.swingTimer = 15; // Frames the swing lasts
+                checkCricketHit();
+            }
+        }
+
+        // --- Game 1: Football (Penalty Shootout) ---
+        const fb = {
+            goal: { x: 250, y: 50, w: 300, h: 100 },
+            gk: { x: 350, y: 120, w: 60, h: 30, vx: 5 },
+            ball: { x: 400, y: 500, radius: 15, vy: 0 },
+            isShot: false,
+            status: 'playing', // playing, goal, miss
+            timer: 0
+        };
+
+        function initFootball() {
+            fb.ball.x = 400; fb.ball.y = 500;
+            fb.ball.vy = 0; fb.isShot = false;
+            fb.status = 'playing';
+            fb.gk.x = 350;
+        }
+
+        function updateFootball() {
+            if (fb.status !== 'playing') {
+                fb.timer--;
+                if (fb.timer <= 0) initFootball();
+                return;
+            }
+
+            // Move Goalkeeper
+            fb.gk.x += fb.gk.vx;
+            if (fb.gk.x < fb.goal.x || fb.gk.x + fb.gk.w > fb.goal.x + fb.goal.w) {
+                fb.gk.vx *= -1;
+            }
+
+            // Move Ball
+            if (fb.isShot) {
+                fb.ball.y += fb.ball.vy;
+
+                // Check GK block (AABB vs Circle)
+                if (fb.ball.y - fb.ball.radius < fb.gk.y + fb.gk.h &&
+                    fb.ball.y + fb.ball.radius > fb.gk.y &&
+                    fb.ball.x + fb.ball.radius > fb.gk.x &&
+                    fb.ball.x - fb.ball.radius < fb.gk.x + fb.gk.w) {
+                    fb.status = 'miss';
+                    fb.timer = 60;
+                }
+                // Check Goal
+                else if (fb.ball.y < fb.goal.y + fb.goal.h) {
+                    if (fb.ball.x > fb.goal.x && fb.ball.x < fb.goal.x + fb.goal.w) {
+                        fb.status = 'goal';
+                        globalScore += 10;
+                    } else {
+                        fb.status = 'miss';
+                    }
+                    fb.timer = 60;
+                }
+            }
+        }
+
+        function drawFootball() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            
+            // Draw Pitch lines
+            ctx.strokeStyle = 'rgba(255,255,255,0.5)';
+            ctx.lineWidth = 5;
+            ctx.strokeRect(150, -10, 500, 200); // Penalty area
+            ctx.beginPath();
+            ctx.arc(400, 200, 70, 0, Math.PI); // D line
+            ctx.stroke();
+
+            // Draw Goal
+            ctx.fillStyle = '#E0E0E0';
+            ctx.fillRect(fb.goal.x, fb.goal.y, fb.goal.w, fb.goal.h);
+            ctx.strokeStyle = '#9E9E9E';
+            ctx.strokeRect(fb.goal.x, fb.goal.y, fb.goal.w, fb.goal.h);
+
+            // Draw GK
+            ctx.fillStyle = '#F44336';
+            ctx.fillRect(fb.gk.x, fb.gk.y, fb.gk.w, fb.gk.h);
+
+            // Draw Ball
+            ctx.beginPath();
+            ctx.arc(fb.ball.x, fb.ball.y, fb.ball.radius, 0, Math.PI * 2);
+            ctx.fillStyle = '#FFFFFF';
+            ctx.fill();
+            ctx.stroke();
+
+            // Draw Status Text
+            if (fb.status !== 'playing') {
+                ctx.fillStyle = fb.status === 'goal' ? '#FFEB3B' : '#FFCDD2';
+                ctx.font = 'bold 48px Arial';
+                ctx.textAlign = 'center';
+                ctx.fillText(fb.status === 'goal' ? 'GOAL! +10' : 'SAVED!', 400, 300);
+            }
+
+            drawInstructions("Tap/Click to Shoot past the Goalkeeper!");
+        }
+
+        // --- Game 2: Cricket (Batting Practice) ---
+        const cr = {
+            bat: { x: 350, y: 500, w: 100, h: 20 },
+            ball: { x: 400, y: -20, radius: 10, vy: 8 },
+            status: 'playing',
+            isSwinging: false,
+            swingTimer: 0,
+            resetTimer: 0
+        };
+
+        function initCricket() {
+            cr.ball.x = 300 + Math.random() * 200; // Random drop position
+            cr.ball.y = -20;
+            cr.ball.vy = 7 + Math.random() * 4; // Variable speed
+            cr.status = 'playing';
+            cr.isSwinging = false;
+        }
+
+        function checkCricketHit() {
+            // Sweet spot check
+            if (cr.ball.y > cr.bat.y - 40 && cr.ball.y < cr.bat.y + 20 &&
+                cr.ball.x > cr.bat.x - 20 && cr.ball.x < cr.bat.x + cr.bat.w + 20) {
+                cr.status = 'hit';
+                cr.ball.vy = -15; // Fly back up
+                globalScore += 5;
+                cr.resetTimer = 40;
+            }
+        }
+
+        function updateCricket() {
+            if (cr.status === 'playing') {
+                cr.ball.y += cr.ball.vy;
+                
+                // Missed
+                if (cr.ball.y > 600) {
+                    cr.status = 'out';
+                    cr.resetTimer = 60;
+                }
+
+                if (cr.isSwinging) {
+                    cr.swingTimer--;
+                    if (cr.swingTimer <= 0) cr.isSwinging = false;
+                }
+            } else {
+                cr.ball.y += cr.ball.vy; // continue flying
+                cr.resetTimer--;
+                if (cr.resetTimer <= 0) initCricket();
+            }
+        }
+
+        function drawCricket() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            
+            // Draw Pitch
+            ctx.fillStyle = '#D7CCC8'; // Dirt color
+            ctx.fillRect(250, 0, 300, 600);
+
+            // Draw Wickets
+            ctx.fillStyle = '#FF9800';
+            ctx.fillRect(385, 530, 5, 40);
+            ctx.fillRect(397, 530, 5, 40);
+            ctx.fillRect(410, 530, 5, 40);
+
+            // Draw Bat
+            ctx.fillStyle = cr.isSwinging ? '#8D6E63' : '#5D4037';
+            // Slight visual change when swinging
+            let batY = cr.isSwinging ? cr.bat.y - 20 : cr.bat.y; 
+            ctx.fillRect(cr.bat.x, batY, cr.bat.w, cr.bat.h);
+
+            // Draw Ball
+            ctx.beginPath();
+            ctx.arc(cr.ball.x, cr.ball.y, cr.ball.radius, 0, Math.PI * 2);
+            ctx.fillStyle = '#F44336';
+            ctx.fill();
+
+            // Draw Status Text
+            if (cr.status !== 'playing') {
+                ctx.fillStyle = cr.status === 'hit' ? '#FFEB3B' : '#E53935';
+                ctx.font = 'bold 48px Arial';
+                ctx.textAlign = 'center';
+                ctx.fillText(cr.status === 'hit' ? 'GREAT HIT! +5' : 'OUT!', 400, 300);
+            }
+
+            drawInstructions("Tap/Space to Swing the Bat!");
+        }
+
+        // --- Game 3: Badminton (Rally Mode) ---
+        const bd = {
+            player: { x: 50, y: 250, w: 20, h: 100 },
+            ai: { x: 730, y: 250, w: 20, h: 100, speed: 4 },
+            shuttle: { x: 400, y: 300, radius: 10, vx: 5, vy: 3 },
+            score: 0
+        };
+
+        function initBadminton() {
+            bd.shuttle.x = 400;
+            bd.shuttle.y = 300;
+            bd.shuttle.vx = (Math.random() > 0.5 ? 5 : -5);
+            bd.shuttle.vy = (Math.random() * 4) - 2;
+            bd.score = 0;
+        }
+
+        function updateBadminton() {
+            // Player follows mouse y
+            bd.player.y = mouse.y - bd.player.h / 2;
+            // clamp
+            if (bd.player.y < 0) bd.player.y = 0;
+            if (bd.player.y + bd.player.h > canvas.height) bd.player.y = canvas.height - bd.player.h;
+
+            // AI follows shuttle y
+            const aiCenter = bd.ai.y + bd.ai.h / 2;
+            if (aiCenter < bd.shuttle.y - 10) bd.ai.y += bd.ai.speed;
+            else if (aiCenter > bd.shuttle.y + 10) bd.ai.y -= bd.ai.speed;
+
+            // Move Shuttle
+            bd.shuttle.x += bd.shuttle.vx;
+            bd.shuttle.y += bd.shuttle.vy;
+
+            // Top/Bottom bounce
+            if (bd.shuttle.y - bd.shuttle.radius < 0 || bd.shuttle.y + bd.shuttle.radius > canvas.height) {
+                bd.shuttle.vy *= -1;
+            }
+
+            // Racket Collision Function
+            function checkRacket(racket, isPlayer) {
+                if (bd.shuttle.y > racket.y && bd.shuttle.y < racket.y + racket.h) {
+                    if (isPlayer && bd.shuttle.x - bd.shuttle.radius < racket.x + racket.w) {
+                        bd.shuttle.vx *= -1.05; // speed up
+                        bd.shuttle.x = racket.x + racket.w + bd.shuttle.radius; // prevent sticking
+                        bd.score++;
+                        if(bd.score % 2 === 0) globalScore += 2; // global points
+                    } else if (!isPlayer && bd.shuttle.x + bd.shuttle.radius > racket.x) {
+                        bd.shuttle.vx *= -1.05;
+                        bd.shuttle.x = racket.x - bd.shuttle.radius;
+                    }
+                }
+            }
+
+            checkRacket(bd.player, true);
+            checkRacket(bd.ai, false);
+
+            // Out of bounds
+            if (bd.shuttle.x < 0 || bd.shuttle.x > canvas.width) {
+                initBadminton(); // Reset rally
+            }
+        }
+
+        function drawBadminton() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            // Draw Court Lines
+            ctx.strokeStyle = 'white';
+            ctx.lineWidth = 4;
+            ctx.strokeRect(20, 20, 760, 560);
+            
+            // Net
+            ctx.beginPath();
+            ctx.setLineDash([5, 10]);
+            ctx.moveTo(400, 20);
+            ctx.lineTo(400, 580);
+            ctx.stroke();
+            ctx.setLineDash([]);
+
+            // Draw Rackets
+            ctx.fillStyle = '#2196F3'; // Player Blue
+            ctx.fillRect(bd.player.x, bd.player.y, bd.player.w, bd.player.h);
+            
+            ctx.fillStyle = '#F44336'; // AI Red
+            ctx.fillRect(bd.ai.x, bd.ai.y, bd.ai.w, bd.ai.h);
+
+            // Draw Shuttlecock
+            ctx.beginPath();
+            ctx.arc(bd.shuttle.x, bd.shuttle.y, bd.shuttle.radius, 0, Math.PI * 2);
+            ctx.fillStyle = '#FFFFFF';
+            ctx.fill();
+
+            // Rally Score
+            ctx.fillStyle = 'rgba(255,255,255,0.3)';
+            ctx.font = 'bold 120px Arial';
+            ctx.textAlign = 'center';
+            ctx.fillText(bd.score, 200, 350);
+
+            drawInstructions("Move Mouse/Finger Up and Down to Deflect!");
+        }
+
+        // --- Utility ---
+        function drawInstructions(text) {
+            ctx.fillStyle = 'rgba(0,0,0,0.5)';
+            ctx.fillRect(0, canvas.height - 40, canvas.width, 40);
+            ctx.fillStyle = 'white';
+            ctx.font = '16px Arial';
+            ctx.textAlign = 'center';
+            ctx.fillText(text, canvas.width / 2, canvas.height - 15);
+        }
+
+        // --- Main Game Loop ---
+        function loop() {
+            if (gameState === 'FOOTBALL') {
+                updateFootball();
+                drawFootball();
+            } else if (gameState === 'CRICKET') {
+                updateCricket();
+                drawCricket();
+            } else if (gameState === 'BADMINTON') {
+                updateBadminton();
+                drawBadminton();
+            }
+            
+            mouse.clicked = false; // Reset click state per frame
+            animationId = requestAnimationFrame(loop);
+        }
+
+        // Start loop
+        loop();
+
+    </script>
+</body>
+</html>
